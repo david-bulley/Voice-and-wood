@@ -219,7 +219,7 @@ const statusEl = document.getElementById('status');
 const startBtn = document.getElementById('startBtn');
 const stopBtn = document.getElementById('stopBtn');
 
-async function startRecording() {
+window.startRecording = async function() {
   try {
     stream = await navigator.mediaDevices.getUserMedia({audio:true});
     audioContext = new (window.AudioContext || window.webkitAudioContext)();
