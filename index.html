@@ -373,6 +373,10 @@ function analyzeVoice() {
 
   document.getElementById('profileText').textContent=profile;
   document.getElementById('centroidText').textContent=
+    showRecommendations(percentages, centroid);
+document.getElementById('results').style.display='block';
+document.getElementById('results').scrollIntoView({behavior:'smooth'});
+}
     "Average spectral centroid: "+Math.round(centroid)+" Hz. This describes spectral brightness, not your vocal pitch or singing range.";
 
   
@@ -425,22 +429,7 @@ function showRecommendations(bands, centroid) {
   `;
 }
 
-  // Exploratory ordering only. This is not a validated matching model.
-  let ordered;
-  if(bands[0]>bands[2]*1.5) {
-    ordered=[candidates[1],candidates[0],candidates[2]];
-  } else if(bands[2]>bands[0]*1.5) {
-    ordered=[candidates[2],candidates[0],candidates[3]];
-  } else {
-    ordered=[candidates[0],candidates[2],candidates[4]];
-  }
-
-  document.getElementById('recommendations').innerHTML=
-    ordered.map((item,index)=>`
-      <div class="result">
-        <div class="tag">EXPLORATORY OPTION ${index+1}</div>
-        <h3>${item.name}</h3>
-        <p>${item.description}</p>
+  
       </div>
     `).join('');
 }
