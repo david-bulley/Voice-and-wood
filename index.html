@@ -499,8 +499,6 @@ function detectPitch(buffer, sampleRate) {
   return sampleRate / refinedLag;
 }
 
-}
-
 function frequencyToNote(frequency) {
   const midi = Math.round(
     69 + 12 * Math.log2(frequency / 440)
