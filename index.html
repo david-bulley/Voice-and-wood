@@ -307,56 +307,63 @@ function stopRecording() {
   analyzeVoice();
 }
 
+
 function analyzeVoice() {
+  if (!samples.length) {
+    statusEl.textContent = "No usable recording data was collected. Please try again.";
+    return;
+  }
+
   const bins = samples[0].length;
   const avg = new Float64Array(bins);
 
   for (const sample of samples) {
-    for (let i=0;i<bins;i++) {
-      avg[i] += Math.pow(10,sample[i]/10);
+    for (let i = 0; i < bins; i++) {
+      avg[i] += Math.pow(10, sample[i] / 10);
     }
   }
 
-  let low=0, mid=0, high=0, total=0, weighted=0;
-  const nyquist = 48000; // Typical audio rate; corrected below when possible.
-  const sampleRate = 48000;
+  let low = 0, mid = 0, high = 0, total = 0, weighted = 0;
+  const actualSampleRate = capturedSampleRate || 48000;
 
-  for(let i=1;i<bins;i++) {
-    const freq = i*sampleRate/(bins*2);
-    const energy = avg[i]/samples.length;
-    if(freq<250) low+=energy;
-    else if(freq<2000) mid+=energy;
-    else if(freq<6000) high+=energy;
-    total+=energy;
-    weighted+=freq*energy;
+  for (let i = 1; i < bins; i++) {
+    const freq = i * actualSampleRate / (bins * 2);
+    const energy = avg[i] / samples.length;
+
+    if (freq < 250) low += energy;
+    else if (freq < 2000) mid += energy;
+    else if (freq < 6000) high += energy;
+
+    total += energy;
+    weighted += freq * energy;
   }
 
-  if(total<=0) {
-    statusEl.textContent="We couldn't detect enough usable vocal energy. Try again.";
+  if (total <= 0) {
+    statusEl.textContent = "We couldn't detect enough usable vocal energy. Try again.";
     return;
   }
 
-  const percentages = [low,mid,high].map(x=>Math.round(x/total*100));
-  const centroid = weighted/total;
+  const percentages = [low, mid, high].map(x => Math.round(x / total * 100));
+  const centroid = weighted / total;
 
-  document.getElementById('low').textContent=percentages[0]+'%';
-  document.getElementById('mid').textContent=percentages[1]+'%';
-  document.getElementById('high').textContent=percentages[2]+'%';
+  document.getElementById('low').textContent = percentages[0] + '%';
+  document.getElementById('mid').textContent = percentages[1] + '%';
+  document.getElementById('high').textContent = percentages[2] + '%';
 
   let profile;
-  if(percentages[0]>percentages[2]*1.5) {
-    profile="Your sample shows relatively strong lower-frequency energy.";
-  } else if(percentages[2]>percentages[0]*1.5) {
-    profile="Your sample shows relatively strong upper-frequency energy.";
+
+  if (percentages[0] > percentages[2] * 1.5) {
+    profile = "Your sample shows relatively strong lower-frequency energy.";
+  } else if (percentages[2] > percentages[0] * 1.5) {
+    profile = "Your sample shows relatively strong upper-frequency energy.";
   } else {
-    profile="Your sample shows a comparatively balanced distribution across the measured bands.";
+    profile = "Your sample shows a comparatively balanced distribution across the measured bands.";
   }
 
   const pitchOutput = document.getElementById('pitchText');
 
   if (pitchResults.length >= 5) {
     const sortedPitches = [...pitchResults].sort((a, b) => a - b);
-
     const lowest = sortedPitches[0];
     const highest = sortedPitches[sortedPitches.length - 1];
     const average = sortedPitches.reduce((sum, p) => sum + p, 0) / sortedPitches.length;
@@ -371,15 +378,18 @@ function analyzeVoice() {
       "We couldn't identify enough stable singing pitches. Try another sample at a comfortable, natural volume.";
   }
 
-  document.getElementById('profileText').textContent=profile;
-  document.getElementById('centroidText').textContent=
-    showRecommendations(percentages, centroid);
-document.getElementById('results').style.display='block';
-document.getElementById('results').scrollIntoView({behavior:'smooth'});
-}
-    "Average spectral centroid: "+Math.round(centroid)+" Hz. This describes spectral brightness, not your vocal pitch or singing range.";
+  document.getElementById('profileText').textContent = profile;
 
-  
+  document.getElementById('centroidText').textContent =
+    "Average spectral centroid: " + Math.round(centroid) +
+    " Hz. This describes spectral brightness, not your vocal pitch or singing range.";
+
+  showRecommendations(percentages, centroid);
+
+  document.getElementById('results').style.display = 'block';
+  document.getElementById('results').scrollIntoView({ behavior: 'smooth' });
+}
+
 function showRecommendations(bands, centroid) {
   const candidates = [
     {
@@ -429,10 +439,6 @@ function showRecommendations(bands, centroid) {
   `;
 }
 
-  
-      </div>
-    `).join('');
-}
 
 function resetAnalysis() {
   document.getElementById('results').style.display='none';
