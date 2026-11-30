@@ -374,34 +374,55 @@ function analyzeVoice() {
   document.getElementById('centroidText').textContent=
     "Average spectral centroid: "+Math.round(centroid)+" Hz. This describes spectral brightness, not your vocal pitch or singing range.";
 
-  showRecommendations(percentages,centroid);
-  document.getElementById('results').style.display='block';
-  document.getElementById('results').scrollIntoView({behavior:'smooth'});
-}
-
-function showRecommendations(bands,centroid) {
+  
+function showRecommendations(bands, centroid) {
   const candidates = [
     {
-      name:"000 / OM",
-      description:"A useful starting point for testing balance, articulation and separation. Compare several examples rather than assuming all instruments of this shape sound alike."
+      name: "000 / OM",
+      description: "A useful reference instrument for comparing tonal balance, note separation, and response across the guitar's register."
     },
     {
-      name:"Slope-Shoulder Dreadnought",
-      description:"Worth exploring for its potentially rounded, full-bodied character. Listen for whether its lower-midrange presence supports or obscures your voice."
+      name: "Slope-Shoulder Dreadnought",
+      description: "A useful comparison for examining low-frequency response, lower-midrange energy, and how the instrument supports vocal accompaniment."
     },
     {
-      name:"Parlor / 00",
-      description:"A smaller-bodied option worth testing for a more contained accompaniment and a different balance of bass and treble."
+      name: "Parlor / 00",
+      description: "A useful comparison for studying how a smaller-bodied instrument responds across its frequency range and how its projection differs from larger bodies."
     },
     {
-      name:"Jumbo",
-      description:"Worth comparing if you want a broad, powerful acoustic sound. Pay particular attention to how its midrange interacts with your singing."
+      name: "Jumbo",
+      description: "A useful comparison for examining overall response, low-frequency output, and the distribution of energy across the midrange."
     },
     {
-      name:"Dreadnought",
-      description:"A useful reference point for a familiar, full acoustic sound. Test whether its individual bass and midrange response leaves enough room for your voice."
+      name: "Dreadnought",
+      description: "A useful reference for measuring bass response, midrange distribution, projection, and sustain."
     }
   ];
+
+  document.getElementById('recommendations').innerHTML = `
+    <div class="result">
+      <div class="tag">VOICE PROFILE</div>
+      <h3>Your recorded voice</h3>
+      <p>Low-frequency energy: ${bands[0]}%</p>
+      <p>Mid-frequency energy: ${bands[1]}%</p>
+      <p>High-frequency energy: ${bands[2]}%</p>
+      <p>Spectral centroid: ${Math.round(centroid)} Hz</p>
+      <p>These measurements describe this recording. They do not establish your complete vocal range or determine which guitar will sound best with your voice.</p>
+    </div>
+    <div class="result">
+      <div class="tag">INSTRUMENTS TO INVESTIGATE</div>
+      <h3>Five useful comparison candidates</h3>
+      ${candidates.map(item => `
+        <h3>${item.name}</h3>
+        <p>${item.description}</p>
+      `).join('')}
+    </div>
+    <div class="result">
+      <div class="tag">RESEARCH IN PROGRESS</div>
+      <p>Voice & Wood is building an instrument measurement database. Individual guitar recommendations will be ranked once we have reliable acoustic measurements to compare with your voice profile.</p>
+    </div>
+  `;
+}
 
   // Exploratory ordering only. This is not a validated matching model.
   let ordered;
