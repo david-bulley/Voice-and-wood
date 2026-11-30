@@ -208,9 +208,9 @@ footer {
 </footer>
 
 <script>
-const sampleRate = capturedSampleRate;
 let audioContext, analyser, stream, raf;
-capturedSampleRate = audioContext.sampleRate;
+let capturedSampleRate = 48000;
+let sampleRate = 48000;
 let samples = [];
 let startedAt = 0;
 let elapsedTimer;
@@ -224,7 +224,8 @@ async function startRecording() {
     stream = await navigator.mediaDevices.getUserMedia({audio:true});
     audioContext = new (window.AudioContext || window.webkitAudioContext)();
     await audioContext.resume();
-
+capturedSampleRate = audioContext.sampleRate;
+sampleRate = capturedSampleRate;
     const source = audioContext.createMediaStreamSource(stream);
     analyser = audioContext.createAnalyser();
     analyser.fftSize = 8192;
