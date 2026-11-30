@@ -1,0 +1,406 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Voice & Wood | Find Your Guitar</title>
+<style>
+:root {
+  --bg:#171914;
+  --panel:#24271f;
+  --gold:#d9ad70;
+  --cream:#f3eadb;
+  --muted:#b5ad9d;
+  --green:#9cba91;
+}
+* {box-sizing:border-box}
+body {
+  margin:0;
+  background:var(--bg);
+  color:var(--cream);
+  font-family:Georgia,serif;
+  line-height:1.6;
+}
+header {
+  padding:22px 7%;
+  border-bottom:1px solid #454438;
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+}
+.logo {font-size:23px;letter-spacing:2px;color:var(--gold)}
+.logo span {color:var(--cream)}
+nav {font:13px Arial,sans-serif;color:var(--muted)}
+.hero {
+  max-width:850px;
+  margin:65px auto 45px;
+  padding:0 22px;
+  text-align:center;
+}
+.eyebrow {
+  color:var(--gold);
+  letter-spacing:3px;
+  font:12px Arial,sans-serif;
+  text-transform:uppercase;
+}
+h1 {font-size:clamp(38px,7vw,68px);line-height:1.08;margin:18px 0}
+h1 em {color:var(--gold);font-weight:normal}
+.subtitle {font-size:19px;color:var(--muted);max-width:650px;margin:20px auto}
+button {
+  border:0;
+  border-radius:4px;
+  padding:15px 25px;
+  background:var(--gold);
+  color:#211d16;
+  font-weight:bold;
+  font-size:15px;
+  cursor:pointer;
+}
+button:disabled {opacity:.45;cursor:not-allowed}
+button.secondary {
+  background:transparent;
+  color:var(--cream);
+  border:1px solid #77715e;
+}
+main {max-width:850px;margin:auto;padding:0 22px 70px}
+.panel {
+  background:var(--panel);
+  border:1px solid #454438;
+  border-radius:9px;
+  padding:28px;
+  margin:22px 0;
+}
+h2 {font-size:25px;margin:0 0 12px}
+p {color:var(--muted)}
+.steps {
+  display:grid;
+  grid-template-columns:repeat(3,1fr);
+  gap:12px;
+  margin:35px 0;
+}
+.step {
+  padding:15px;
+  border-top:2px solid var(--gold);
+  color:var(--muted);
+  font:14px Arial,sans-serif;
+}
+.step strong {display:block;color:var(--cream);margin-bottom:5px}
+#status {color:var(--green);margin:15px 0;font:14px Arial,sans-serif}
+.meter {
+  height:9px;background:#414239;border-radius:8px;
+  overflow:hidden;margin:18px 0;
+}
+#meterFill {height:100%;width:0;background:var(--gold);transition:width .2s}
+#results {display:none}
+.result {
+  border:1px solid #55503f;
+  border-radius:7px;
+  padding:18px;
+  margin:12px 0;
+}
+.result h3 {color:var(--gold);margin:0 0 5px}
+.tag {font:11px Arial,sans-serif;color:var(--green);letter-spacing:1px}
+.bands {
+  display:grid;grid-template-columns:repeat(3,1fr);gap:12px;
+  margin:20px 0;
+}
+.band {background:#303229;padding:13px;border-radius:5px;text-align:center}
+.band strong {display:block;color:var(--gold);font-size:22px}
+small {color:var(--muted)}
+footer {
+  text-align:center;border-top:1px solid #454438;
+  padding:25px;color:var(--muted);font:12px Arial,sans-serif;
+}
+@media(max-width:600px) {
+  .steps {grid-template-columns:1fr}
+  .panel {padding:20px}
+  header {padding:18px}
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">VOICE <span>&</span> WOOD</div>
+  <nav>AN EXPERIMENT IN MUSICAL COMPATIBILITY</nav>
+</header>
+
+<section class="hero">
+  <div class="eyebrow">Your voice. Your guitar. Better together.</div>
+  <h1>Find the guitar<br>that <em>fits your voice.</em></h1>
+  <p class="subtitle">
+    Every acoustic guitar has a tonal personality.
+    Every singer has one, too. Let's find out how they
+    might work together.
+  </p>
+  <button onclick="document.getElementById('analyzer').scrollIntoView({behavior:'smooth'})">
+    FIND MY GUITAR
+  </button>
+  <div class="steps">
+    <div class="step"><strong>01 — SING</strong>Give us a short sample of your natural singing voice.</div>
+    <div class="step"><strong>02 — ANALYZE</strong>We'll examine its frequency characteristics.</div>
+    <div class="step"><strong>03 — DISCOVER</strong>Explore guitar shapes that may complement your voice.</div>
+  </div>
+</section>
+
+<main>
+<section class="panel" id="analyzer">
+  <div class="eyebrow">The voice laboratory</div>
+  <h2>Let's hear what you've got.</h2>
+  <p>
+    Choose a song you're comfortable singing. Sing naturally,
+    without an accompanying instrument. A sample of 15–30 seconds
+    is ideal. Don't worry about hitting every note perfectly.
+  </p>
+  <p><strong>Tip:</strong> Use a quiet room and keep a consistent
+    distance from your microphone.</p>
+
+  <div id="status">Ready when you are. Allow microphone access when prompted.</div>
+  <div class="meter"><div id="meterFill"></div></div>
+  <button id="startBtn" onclick="startRecording()">START SINGING</button>
+  <button id="stopBtn" class="secondary" onclick="stopRecording()" disabled>FINISH SAMPLE</button>
+  <p><small>Your sample is analyzed in your browser. This prototype does not upload or save your recording.</small></p>
+</section>
+
+<section class="panel" id="results">
+  <div class="eyebrow">Your preliminary analysis</div>
+  <h2>Your vocal sound profile</h2>
+  <p id="profileText"></p>
+  <div class="bands">
+    <div class="band"><small>LOW</small><strong id="low">--</strong><small>Relative energy</small></div>
+    <div class="band"><small>MID</small><strong id="mid">--</strong><small>Relative energy</small></div>
+    <div class="band"><small>HIGH</small><strong id="high">--</strong><small>Relative energy</small></div>
+  </div>
+  <p id="centroidText"></p>
+
+  <div class="eyebrow">Your guitar shortlist</div>
+  <h2>Three shapes worth exploring</h2>
+  <p>These are preliminary listening suggestions based on a simplified vocal-spectrum profile, not validated compatibility scores.</p>
+  <div id="recommendations"></div>
+  <button class="secondary" onclick="resetAnalysis()">TRY ANOTHER SAMPLE</button>
+</section>
+
+<section class="panel">
+  <div class="eyebrow">The thinking behind it</div>
+  <h2>It's not just about vocal range.</h2>
+  <p>
+    A guitar can have a strong presence in the same frequency
+    regions that give a singer's voice its character. Sometimes
+    that creates a beautiful blend. Sometimes it creates a muddle.
+  </p>
+  <p>
+    We're exploring the relationship between vocal harmonics,
+    resonance, guitar body design and the frequencies that help
+    a singer stand out in a mix.
+  </p>
+  <p>
+    The goal isn't to find the loudest guitar or the least
+    overlapping guitar. It's to find a musical relationship
+    that works.
+  </p>
+</section>
+</main>
+
+<footer>
+  VOICE & WOOD · AN INDEPENDENT MUSICAL RESEARCH PROJECT<br>
+  Recommendations are experimental and should be confirmed through listening tests.
+</footer>
+
+<script>
+const sampleRate = capturedSampleRate;
+let audioContext, analyser, stream, raf;
+capturedSampleRate = audioContext.sampleRate;
+let samples = [];
+let startedAt = 0;
+let elapsedTimer;
+
+const statusEl = document.getElementById('status');
+const startBtn = document.getElementById('startBtn');
+const stopBtn = document.getElementById('stopBtn');
+
+async function startRecording() {
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({audio:true});
+    audioContext = new (window.AudioContext || window.webkitAudioContext)();
+    await audioContext.resume();
+
+    const source = audioContext.createMediaStreamSource(stream);
+    analyser = audioContext.createAnalyser();
+    analyser.fftSize = 8192;
+    analyser.smoothingTimeConstant = 0.65;
+    source.connect(analyser);
+
+    samples = [];
+    startedAt = Date.now();
+
+    startBtn.disabled = true;
+    stopBtn.disabled = false;
+    statusEl.textContent = "Listening... sing naturally.";
+    collectSpectrum();
+    elapsedTimer = setInterval(updateProgress, 200);
+  } catch(error) {
+    statusEl.textContent =
+      "Microphone access was unavailable. Check your browser permissions and try again.";
+  }
+}
+
+function collectSpectrum() {
+  if (!analyser) return;
+  const data = new Float32Array(analyser.frequencyBinCount);
+  analyser.getFloatFrequencyData(data);
+
+  // Store averaged frequency energy from each short interval.
+  let power = 0;
+  for (let i=0;i<data.length;i++) {
+    if (Number.isFinite(data[i])) {
+      power += Math.pow(10, data[i]/10);
+    }
+  }
+  if (power > 0.00000001) samples.push(Array.from(data));
+
+  if (Date.now() - startedAt >= 30000) {
+    stopRecording();
+    return;
+  }
+  raf = requestAnimationFrame(collectSpectrum);
+}
+
+function updateProgress() {
+  const seconds = Math.min((Date.now()-startedAt)/1000,30);
+  document.getElementById('meterFill').style.width = (seconds/30*100)+'%';
+  statusEl.textContent = "Listening... " + Math.floor(seconds) + " seconds";
+}
+
+function stopRecording() {
+  if (!stream) return;
+  cancelAnimationFrame(raf);
+  clearInterval(elapsedTimer);
+
+  const duration = (Date.now()-startedAt)/1000;
+  stream.getTracks().forEach(track=>track.stop());
+  stream = null;
+  analyser = null;
+
+  if (audioContext) audioContext.close();
+  audioContext = null;
+
+  startBtn.disabled = false;
+  stopBtn.disabled = true;
+
+  if (duration < 5 || samples.length < 10) {
+    statusEl.textContent = "We need at least 5 seconds of usable singing. Please try again.";
+    return;
+  }
+
+  statusEl.textContent = "Analysis complete.";
+  analyzeVoice();
+}
+
+function analyzeVoice() {
+  const bins = samples[0].length;
+  const avg = new Float64Array(bins);
+
+  for (const sample of samples) {
+    for (let i=0;i<bins;i++) {
+      avg[i] += Math.pow(10,sample[i]/10);
+    }
+  }
+
+  let low=0, mid=0, high=0, total=0, weighted=0;
+  const nyquist = 48000; // Typical audio rate; corrected below when possible.
+  const sampleRate = 48000;
+
+  for(let i=1;i<bins;i++) {
+    const freq = i*sampleRate/(bins*2);
+    const energy = avg[i]/samples.length;
+    if(freq<250) low+=energy;
+    else if(freq<2000) mid+=energy;
+    else if(freq<6000) high+=energy;
+    total+=energy;
+    weighted+=freq*energy;
+  }
+
+  if(total<=0) {
+    statusEl.textContent="We couldn't detect enough usable vocal energy. Try again.";
+    return;
+  }
+
+  const percentages = [low,mid,high].map(x=>Math.round(x/total*100));
+  const centroid = weighted/total;
+
+  document.getElementById('low').textContent=percentages[0]+'%';
+  document.getElementById('mid').textContent=percentages[1]+'%';
+  document.getElementById('high').textContent=percentages[2]+'%';
+
+  let profile;
+  if(percentages[0]>percentages[2]*1.5) {
+    profile="Your sample shows relatively strong lower-frequency energy.";
+  } else if(percentages[2]>percentages[0]*1.5) {
+    profile="Your sample shows relatively strong upper-frequency energy.";
+  } else {
+    profile="Your sample shows a comparatively balanced distribution across the measured bands.";
+  }
+
+  document.getElementById('profileText').textContent=profile;
+  document.getElementById('centroidText').textContent=
+    "Average spectral centroid: "+Math.round(centroid)+" Hz. This describes spectral brightness, not your vocal pitch or singing range.";
+
+  showRecommendations(percentages,centroid);
+  document.getElementById('results').style.display='block';
+  document.getElementById('results').scrollIntoView({behavior:'smooth'});
+}
+
+function showRecommendations(bands,centroid) {
+  const candidates = [
+    {
+      name:"000 / OM",
+      description:"A useful starting point for testing balance, articulation and separation. Compare several examples rather than assuming all instruments of this shape sound alike."
+    },
+    {
+      name:"Slope-Shoulder Dreadnought",
+      description:"Worth exploring for its potentially rounded, full-bodied character. Listen for whether its lower-midrange presence supports or obscures your voice."
+    },
+    {
+      name:"Parlor / 00",
+      description:"A smaller-bodied option worth testing for a more contained accompaniment and a different balance of bass and treble."
+    },
+    {
+      name:"Jumbo",
+      description:"Worth comparing if you want a broad, powerful acoustic sound. Pay particular attention to how its midrange interacts with your singing."
+    },
+    {
+      name:"Dreadnought",
+      description:"A useful reference point for a familiar, full acoustic sound. Test whether its individual bass and midrange response leaves enough room for your voice."
+    }
+  ];
+
+  // Exploratory ordering only. This is not a validated matching model.
+  let ordered;
+  if(bands[0]>bands[2]*1.5) {
+    ordered=[candidates[1],candidates[0],candidates[2]];
+  } else if(bands[2]>bands[0]*1.5) {
+    ordered=[candidates[2],candidates[0],candidates[3]];
+  } else {
+    ordered=[candidates[0],candidates[2],candidates[4]];
+  }
+
+  document.getElementById('recommendations').innerHTML=
+    ordered.map((item,index)=>`
+      <div class="result">
+        <div class="tag">EXPLORATORY OPTION ${index+1}</div>
+        <h3>${item.name}</h3>
+        <p>${item.description}</p>
+      </div>
+    `).join('');
+}
+
+function resetAnalysis() {
+  document.getElementById('results').style.display='none';
+  document.getElementById('meterFill').style.width='0';
+  statusEl.textContent="Ready when you are. Allow microphone access when prompted.";
+  document.getElementById('analyzer').scrollIntoView({behavior:'smooth'});
+}
+</script>
+</body>
+</html>
