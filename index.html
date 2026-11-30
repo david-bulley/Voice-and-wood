@@ -173,7 +173,7 @@ footer {
     <div class="band"><small>HIGH</small><strong id="high">--</strong><small>Relative energy</small></div>
   </div>
   <p id="centroidText"></p>
-
+<p id="pitchText"></p>
   <div class="eyebrow">Your guitar shortlist</div>
   <h2>Three shapes worth exploring</h2>
   <p>These are preliminary listening suggestions based on a simplified vocal-spectrum profile, not validated compatibility scores.</p>
@@ -250,6 +250,14 @@ function collectSpectrum() {
   if (!analyser) return;
   const data = new Float32Array(analyser.frequencyBinCount);
   analyser.getFloatFrequencyData(data);
+  const waveform = new Float32Array(analyser.fftSize);
+analyser.getFloatTimeDomainData(waveform);
+
+const pitch = detectPitch(waveform, audioContext.sampleRate);
+
+if (pitch > 60 && pitch < 1000) {
+  pitchResults.push(pitch);
+}
 
   // Store averaged frequency energy from each short interval.
   let power = 0;
@@ -299,6 +307,9 @@ function stopRecording() {
 }
 
 function analyzeVoice() {
+
+  }
+}
   const bins = samples[0].length;
   const avg = new Float64Array(bins);
 
@@ -341,6 +352,25 @@ function analyzeVoice() {
     profile="Your sample shows relatively strong upper-frequency energy.";
   } else {
     profile="Your sample shows a comparatively balanced distribution across the measured bands.";
+  }
+
+  const pitchOutput = document.getElementById('pitchText');
+
+  if (pitchResults.length >= 5) {
+    const sortedPitches = [...pitchResults].sort((a, b) => a - b);
+
+    const lowest = sortedPitches[0];
+    const highest = sortedPitches[sortedPitches.length - 1];
+    const average = sortedPitches.reduce((sum, p) => sum + p, 0) / sortedPitches.length;
+
+    pitchOutput.textContent =
+      "Observed notes: " +
+      frequencyToNote(lowest) + " to " + frequencyToNote(highest) +
+      ". Average detected pitch: " + frequencyToNote(average) +
+      ". These are notes detected during this sample, not your complete vocal range.";
+  } else {
+    pitchOutput.textContent =
+      "We couldn't identify enough stable singing pitches. Try another sample at a comfortable, natural volume.";
   }
 
   document.getElementById('profileText').textContent=profile;
@@ -402,6 +432,91 @@ function resetAnalysis() {
   statusEl.textContent="Ready when you are. Allow microphone access when prompted.";
   document.getElementById('analyzer').scrollIntoView({behavior:'smooth'});
 }
+  
+
+function detectPitch(buffer, sampleRate) {
+  const size = buffer.length;
+  let mean = 0;
+
+  for (let i = 0; i < size; i++) mean += buffer[i];
+  mean /= size;
+
+  const data = new Float32Array(size);
+  let energy = 0;
+
+  for (let i = 0; i < size; i++) {
+    data[i] = buffer[i] - mean;
+    energy += data[i] * data[i];
+  }
+
+  if (energy / size < 0.00001) return -1;
+
+  const minLag = Math.floor(sampleRate / 800);
+  const maxLag = Math.min(
+    Math.floor(sampleRate / 75),
+    Math.floor(size / 2)
+  );
+
+  const correlations = new Float32Array(maxLag + 1);
+
+  for (let lag = minLag; lag <= maxLag; lag++) {
+    let difference = 0;
+
+    for (let i = 0; i < size - lag; i++) {
+      const delta = data[i] - data[i + lag];
+      difference += delta * delta;
+    }
+
+    correlations[lag] = difference;
+  }
+
+  // Find the first strong local minimum.
+  let bestLag = -1;
+  const threshold = energy * 0.15;
+
+  for (let lag = minLag + 1; lag < maxLag; lag++) {
+    if (
+      correlations[lag] < correlations[lag - 1] &&
+      correlations[lag] <= correlations[lag + 1] &&
+      correlations[lag] < threshold
+    ) {
+      bestLag = lag;
+      break;
+    }
+  }
+
+  if (bestLag < 0) return -1;
+
+  // Refine the period between neighboring samples.
+  const left = correlations[bestLag - 1];
+  const center = correlations[bestLag];
+  const right = correlations[bestLag + 1];
+
+  const denominator = 2 * (2 * center - left - right);
+  const adjustment = denominator !== 0
+    ? (right - left) / denominator
+    : 0;
+
+  const refinedLag = bestLag + adjustment;
+
+  return sampleRate / refinedLag;
+}
+
+}
+
+function frequencyToNote(frequency) {
+  const midi = Math.round(
+    69 + 12 * Math.log2(frequency / 440)
+  );
+
+  const names = [
+    "C", "C#", "D", "D#", "E", "F",
+    "F#", "G", "G#", "A", "A#", "B"
+  ];
+
+  return names[midi % 12] + (Math.floor(midi / 12) - 1);
+}
+
 </script>
 </body>
 </html>
