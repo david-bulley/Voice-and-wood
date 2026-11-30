@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -117,6 +116,41 @@ footer {
   .panel {padding:20px}
   header {padding:18px}
 }
+
+.guitar-form {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:14px;
+  margin:18px 0;
+}
+.guitar-form label {
+  display:block;
+  color:var(--muted);
+  font:13px Arial,sans-serif;
+}
+.guitar-form input, .guitar-form select {
+  width:100%;
+  margin-top:6px;
+  padding:11px;
+  border:1px solid #77715e;
+  border-radius:4px;
+  background:#303229;
+  color:var(--cream);
+  font:15px Arial,sans-serif;
+}
+.guitar-stage {
+  border:1px solid #55503f;
+  border-radius:7px;
+  padding:18px;
+  margin:16px 0;
+  background:#303229;
+}
+.guitar-stage h3 {color:var(--gold);margin:4px 0}
+.guitar-actions {display:flex;gap:10px;flex-wrap:wrap;margin-top:15px}
+.guitar-downloads {display:none;margin-top:18px;padding:15px;border:1px solid #55503f;border-radius:7px}
+.guitar-downloads a {display:inline-block;color:var(--gold);margin:5px 14px 5px 0}
+@media(max-width:600px) {.guitar-form {grid-template-columns:1fr}}
+
 </style>
 </head>
 <body>
@@ -179,6 +213,74 @@ footer {
   <p>These are preliminary listening suggestions based on a simplified vocal-spectrum profile, not validated compatibility scores.</p>
   <div id="recommendations"></div>
   <button class="secondary" onclick="resetAnalysis()">TRY ANOTHER SAMPLE</button>
+</section>
+
+
+<section class="panel" id="guitarTest">
+  <div class="eyebrow">Help build the guitar database</div>
+  <h2>Record your guitar.</h2>
+  <p>Play a short, repeatable sequence so we can begin comparing the recorded acoustic characteristics of different instruments. The recording stays on your device until you choose to download and share it.</p>
+
+  <div class="guitar-form">
+    <label>Manufacturer
+      <input id="guitarMaker" type="text" placeholder="e.g. Martin, Taylor, Yamaha">
+    </label>
+    <label>Model
+      <input id="guitarModel" type="text" placeholder="e.g. D-18, 314ce, or unknown">
+    </label>
+    <label>Approximate year
+      <input id="guitarYear" type="text" placeholder="If known">
+    </label>
+    <label>Body shape
+      <select id="guitarShape">
+        <option value="">Choose if known</option>
+        <option>Dreadnought</option>
+        <option>000 / OM</option>
+        <option>Grand Auditorium</option>
+        <option>Jumbo</option>
+        <option>Parlor / 00</option>
+        <option>Concert</option>
+        <option>Other / unknown</option>
+      </select>
+    </label>
+    <label>Top wood
+      <input id="guitarTop" type="text" placeholder="If known">
+    </label>
+    <label>Back and sides
+      <input id="guitarBackSides" type="text" placeholder="If known">
+    </label>
+    <label>Strings
+      <input id="guitarStrings" type="text" placeholder="Brand, type, or unknown">
+    </label>
+    <label>Playing method
+      <select id="guitarPlaying">
+        <option>Pick</option>
+        <option>Fingers</option>
+        <option>Thumb pick</option>
+        <option>Other</option>
+      </select>
+    </label>
+  </div>
+
+  <div class="guitar-stage" aria-live="polite">
+    <div class="tag" id="guitarStageCount">READY TO RECORD</div>
+    <h3 id="guitarStageTitle">Your recording sequence</h3>
+    <p id="guitarStagePrompt">When you begin, play each section naturally and consistently. For each chord, strum down twice and let the sound ring before moving on.</p>
+    <small id="guitarStageHint">Keep the microphone in one place, roughly 12 inches from the guitar, aimed toward the bridge. Use a quiet room.</small>
+  </div>
+  <div id="guitarTestStatus" role="status">Ready. Your browser will ask for microphone permission when you start.</div>
+  <div class="guitar-actions">
+    <button id="guitarStartBtn" onclick="startGuitarTest()">START GUITAR TEST</button>
+    <button id="guitarNextBtn" class="secondary" onclick="nextGuitarStage()" disabled>NEXT SECTION</button>
+    <button id="guitarFinishBtn" class="secondary" onclick="finishGuitarTest()" disabled>FINISH RECORDING</button>
+  </div>
+  <div class="guitar-downloads" id="guitarDownloads">
+    <strong>Your files are ready.</strong>
+    <p>Download both files and send them together. The JSON file contains the guitar details and the timing of each section.</p>
+    <a id="guitarAudioLink" download="voice-and-wood-guitar-test.webm">Download guitar recording</a>
+    <a id="guitarDataLink" download="voice-and-wood-guitar-profile.json">Download guitar profile</a>
+  </div>
+  <p><small>Experimental research contribution. The recording is not uploaded or saved by this website. Please share the two downloaded files with Voice & Wood yourself.</small></p>
 </section>
 
 <section class="panel">
@@ -439,6 +541,162 @@ function showRecommendations(bands, centroid) {
   `;
 }
 
+
+
+// Separate guitar contribution recorder. It does not use or alter the voice analyzer.
+const guitarStages = [
+  { title: "Open strings", prompt: "Strum all six open strings slowly, from low E to high E. Let them ring. Repeat twice." },
+  { title: "G major", prompt: "Play a G major chord. Strum down twice, letting the chord ring between strums." },
+  { title: "D major", prompt: "Play a D major chord. Strum down twice, letting the chord ring between strums." },
+  { title: "A major", prompt: "Play an A major chord. Strum down twice, letting the chord ring between strums." },
+  { title: "Open strings — repeat", prompt: "Strum all six open strings slowly one more time. This repeat helps us check consistency." }
+];
+
+let guitarStream = null;
+let guitarRecorder = null;
+let guitarChunks = [];
+let guitarStageIndex = 0;
+let guitarStageStartedAt = 0;
+let guitarSegments = [];
+let guitarStartedAt = 0;
+
+function showGuitarStage() {
+  const stage = guitarStages[guitarStageIndex];
+  document.getElementById('guitarStageCount').textContent =
+    "SECTION " + (guitarStageIndex + 1) + " OF " + guitarStages.length;
+  document.getElementById('guitarStageTitle').textContent = stage.title;
+  document.getElementById('guitarStagePrompt').textContent = stage.prompt;
+  document.getElementById('guitarNextBtn').disabled = false;
+  document.getElementById('guitarNextBtn').style.display =
+    guitarStageIndex === guitarStages.length - 1 ? 'none' : 'inline-block';
+  document.getElementById('guitarFinishBtn').disabled = false;
+  document.getElementById('guitarTestStatus').textContent =
+    "Recording. Complete this section, then choose " +
+    (guitarStageIndex === guitarStages.length - 1 ? "Finish Recording." : "Next Section.");
+}
+
+window.startGuitarTest = async function() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) {
+    document.getElementById('guitarTestStatus').textContent =
+      "This browser does not support the recording features needed for this test.";
+    return;
+  }
+
+  try {
+    guitarStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const options = {};
+    if (MediaRecorder.isTypeSupported('audio/webm;codecs=opus')) {
+      options.mimeType = 'audio/webm;codecs=opus';
+    } else if (MediaRecorder.isTypeSupported('audio/webm')) {
+      options.mimeType = 'audio/webm';
+    }
+    guitarRecorder = new MediaRecorder(guitarStream, options);
+    guitarChunks = [];
+    guitarSegments = [];
+    guitarStageIndex = 0;
+    guitarStartedAt = performance.now();
+
+    guitarRecorder.ondataavailable = event => {
+      if (event.data && event.data.size > 0) guitarChunks.push(event.data);
+    };
+    guitarRecorder.onstop = () => {
+      const mimeType = guitarRecorder && guitarRecorder.mimeType
+        ? guitarRecorder.mimeType : 'audio/webm';
+      const audioBlob = new Blob(guitarChunks, { type: mimeType });
+      guitarStream.getTracks().forEach(track => track.stop());
+      guitarStream = null;
+      const extension = mimeType.includes('mp4') ? 'm4a' : 'webm';
+      const audioUrl = URL.createObjectURL(audioBlob);
+      const safeName = (document.getElementById('guitarMaker').value || 'unknown')
+        .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'unknown';
+      const audioFilename = 'voice-and-wood-' + safeName + '-guitar.' + extension;
+      const profile = {
+        project: "Voice & Wood",
+        formatVersion: 1,
+        submittedAt: new Date().toISOString(),
+        guitar: {
+          manufacturer: document.getElementById('guitarMaker').value.trim() || "Unknown",
+          model: document.getElementById('guitarModel').value.trim() || "Unknown",
+          approximateYear: document.getElementById('guitarYear').value.trim() || "Unknown",
+          bodyShape: document.getElementById('guitarShape').value || "Unknown",
+          topWood: document.getElementById('guitarTop').value.trim() || "Unknown",
+          backAndSides: document.getElementById('guitarBackSides').value.trim() || "Unknown",
+          strings: document.getElementById('guitarStrings').value.trim() || "Unknown",
+          playingMethod: document.getElementById('guitarPlaying').value
+        },
+        recording: {
+          filename: audioFilename,
+          mimeType: mimeType,
+          sampleSequence: guitarStages.map(stage => stage.title),
+          segments: guitarSegments,
+          note: "Recorded in the contributor's environment. Microphone, room, player, strings, and performance affect the result."
+        }
+      };
+      const profileBlob = new Blob([JSON.stringify(profile, null, 2)], {
+        type: 'application/json'
+      });
+      const profileUrl = URL.createObjectURL(profileBlob);
+      const audioLink = document.getElementById('guitarAudioLink');
+      const dataLink = document.getElementById('guitarDataLink');
+      audioLink.href = audioUrl;
+      audioLink.download = audioFilename;
+      dataLink.href = profileUrl;
+      dataLink.download = 'voice-and-wood-' + safeName + '-guitar-profile.json';
+      document.getElementById('guitarDownloads').style.display = 'block';
+      document.getElementById('guitarStageCount').textContent = "RECORDING COMPLETE";
+      document.getElementById('guitarStageTitle').textContent = "Thank you.";
+      document.getElementById('guitarStagePrompt').textContent =
+        "Your recording and guitar information are ready to download.";
+      document.getElementById('guitarTestStatus').textContent =
+        "Recording complete. Download both files below.";
+      document.getElementById('guitarStartBtn').disabled = false;
+      document.getElementById('guitarStartBtn').textContent = "RECORD ANOTHER GUITAR";
+      document.getElementById('guitarNextBtn').disabled = true;
+      document.getElementById('guitarNextBtn').style.display = 'inline-block';
+      document.getElementById('guitarFinishBtn').disabled = true;
+    };
+
+    guitarRecorder.start();
+    document.getElementById('guitarStartBtn').disabled = true;
+    document.getElementById('guitarDownloads').style.display = 'none';
+    guitarStageStartedAt = performance.now();
+    showGuitarStage();
+  } catch (error) {
+    if (guitarStream) guitarStream.getTracks().forEach(track => track.stop());
+    guitarStream = null;
+    document.getElementById('guitarTestStatus').textContent =
+      "Microphone access was unavailable. Check browser permissions and try again.";
+  }
+};
+
+window.nextGuitarStage = function() {
+  if (!guitarRecorder || guitarRecorder.state !== 'recording') return;
+  const now = performance.now();
+  guitarSegments.push({
+    section: guitarStages[guitarStageIndex].title,
+    startMilliseconds: Math.round(guitarStageStartedAt - guitarStartedAt),
+    endMilliseconds: Math.round(now - guitarStartedAt),
+    durationMilliseconds: Math.round(now - guitarStageStartedAt)
+  });
+  guitarStageIndex++;
+  guitarStageStartedAt = now;
+  showGuitarStage();
+};
+
+window.finishGuitarTest = function() {
+  if (!guitarRecorder || guitarRecorder.state !== 'recording') return;
+  const now = performance.now();
+  guitarSegments.push({
+    section: guitarStages[guitarStageIndex].title,
+    startMilliseconds: Math.round(guitarStageStartedAt - guitarStartedAt),
+    endMilliseconds: Math.round(now - guitarStartedAt),
+    durationMilliseconds: Math.round(now - guitarStageStartedAt)
+  });
+  document.getElementById('guitarNextBtn').disabled = true;
+  document.getElementById('guitarFinishBtn').disabled = true;
+  document.getElementById('guitarTestStatus').textContent = "Preparing your files...";
+  guitarRecorder.stop();
+};
 
 function resetAnalysis() {
   document.getElementById('results').style.display='none';
