@@ -815,9 +815,28 @@ async function liveRecommendations(bands,centroid){
  appendText(root,'p','Experimental listening suggestions based on broad spectral contrast, not validated compatibility scores or measured guitar response.');
  for(const shape of chosen){
  const card=appendText(root,'div','');card.className='result';appendText(card,'h3',name(shape));
+ appendText(card,'p',low?'Why explore this shape: your sample has stronger low than high frequency energy. Compare its bass and midrange response for clarity alongside your voice.':high?'Why explore this shape: compare its lower-frequency support against the brighter energy in your sample.':'Why explore this shape: compare its balance and note separation alongside your voice.');
  for(const [k,v] of Object.entries(shape)){if(typeof v==='string'&&v&&/bass|midrange|projection|separation|tonal|resonance|description|typical_use/.test(k))appendText(card,'p',k.replaceAll('_',' ')+': '+v);}
- const matches=guitars.filter(g=>{const rec=g.source_record||g;const cls=rec.articleShapeProfile?.shapeClass||rec.body_shape||g.body_shape;return norm(cls)===norm(name(shape))|| (norm(cls)&&norm(name(shape)).includes(norm(cls)));});
- for(const g of matches.slice(0,4)){const rec=g.source_record||g;appendText(card,'p',[rec.manufacturer||g.manufacturer,rec.model||g.model].filter(Boolean).join(' ')+' — '+(rec.specs_verified||'Specifications require verification'));}
+ const shapeKeys=value=>{
+ const v=norm(value).replace(/[–—]/g,'-');
+ const keys=new Set();
+ if(/\b000\b|\bom\b|orchestra model|triple.o/.test(v))keys.add('000');
+ if(/grand concert|\bgc\b/.test(v))keys.add('grand concert');
+ if(/parlour|parlor/.test(v))keys.add('parlor');
+ if(/\b00\b|double.o/.test(v))keys.add('00');
+ if(/grand auditorium|\bga\b/.test(v))keys.add('grand auditorium');
+ if(/slope|round.shoulder/.test(v))keys.add('slope shoulder');
+ else if(/dreadnought/.test(v))keys.add('dreadnought');
+ if(/jumbo/.test(v))keys.add('jumbo');
+ if(/concert/.test(v)&&!v.includes('grand'))keys.add('concert');
+ if(!keys.size&&v)keys.add(v.trim());
+ return keys;
+ };
+ const wanted=shapeKeys(name(shape));
+ const matches=guitars.filter(g=>{const rec=g.source_record||g;const keys=[...shapeKeys(rec.articleShapeProfile?.shapeClass),...shapeKeys(rec.body_shape),...shapeKeys(g.body_shape)];return keys.some(k=>wanted.has(k));});
+ appendText(card,'h4','Catalog instruments to audition');
+ if(!matches.length)appendText(card,'p','No matching model currently identified in the catalog.');
+ for(const g of matches.slice(0,4)){const rec=g.source_record||g;appendText(card,'h4',[rec.manufacturer||g.manufacturer,rec.model||g.model].filter(Boolean).join(' ')); const specs=[rec.top_wood&&'Top: '+rec.top_wood,rec.back_wood&&'Back: '+rec.back_wood,rec.sides_wood&&'Sides: '+rec.sides_wood].filter(Boolean);if(specs.length)appendText(card,'p',specs.join(' · '));if(rec.preliminary_tonal_hypothesis)appendText(card,'p','Preliminary tonal hypothesis: '+rec.preliminary_tonal_hypothesis);appendText(card,'small','Specification evidence: '+(rec.specs_verified||'Not established')+' — not a measured compatibility result.');}
  }
  }catch(e){appendText(root,'p','Live database unavailable. Showing general comparison suggestions instead.');console.warn(e);}
 }
