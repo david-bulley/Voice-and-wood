@@ -262,6 +262,8 @@ footer {
     </label>
   </div>
 
+  <button id="submitGuitarBtn" onclick="submitGuitar()">SUBMIT GUITAR INFORMATION</button>
+  <p id="submitGuitarStatus" role="status">Submit specifications for review without uploading audio.</p>
   <div class="guitar-stage" aria-live="polite">
     <div class="tag" id="guitarStageCount">READY TO RECORD</div>
     <h3 id="guitarStageTitle">Your recording sequence</h3>
@@ -336,6 +338,7 @@ sampleRate = capturedSampleRate;
     source.connect(analyser);
 
     samples = [];
+    pitchResults = [];
     startedAt = Date.now();
 
     startBtn.disabled = true;
@@ -487,6 +490,7 @@ function analyzeVoice() {
     " Hz. This describes spectral brightness, not your vocal pitch or singing range.";
 
   showRecommendations(percentages, centroid);
+  liveRecommendations(percentages, centroid);
 
   document.getElementById('results').style.display = 'block';
   document.getElementById('results').scrollIntoView({ behavior: 'smooth' });
@@ -785,6 +789,47 @@ function frequencyToNote(frequency) {
   ];
 
   return names[midi % 12] + (Math.floor(midi / 12) - 1);
+}
+
+
+const dbUrl = 'https://pxknvzuyxvouftecbmkk.supabase.co/rest/v1/';
+const dbKey = 'sb_publishable_oBXXW6lQd2rP4wVnwyQHwQ_T_DhG-u8';
+async function dbRequest(path, options={}) {
+ const response=await fetch(dbUrl+path,{...options,headers:{apikey:dbKey,'Content-Type':'application/json',...options.headers}});
+ if(!response.ok) throw new Error('Database request failed ('+response.status+'): '+(await response.text()).slice(0,400));
+ return response.status===204||options.method==='POST'?null:response.json();
+}
+function appendText(parent,tag,value){const el=document.createElement(tag);el.textContent=value;parent.appendChild(el);return el;}
+async function liveRecommendations(bands,centroid){
+ const root=document.getElementById('recommendations');
+ try{
+ const [shapes,guitars]=await Promise.all([dbRequest('body_shapes?select=*'),dbRequest('guitars?select=*')]);
+ const low=bands[0]>bands[2]*1.5, high=bands[2]>bands[0]*1.5;
+ const targets=low?['000','concert','parlor']:high?['dreadnought','jumbo','grand auditorium']:['grand auditorium','000','dreadnought'];
+ const norm=x=>String(x||'').toLowerCase();
+ const name=x=>x.body_shape||x.shape_name||x.shape||x.name||'Unknown shape';
+ const chosen=[];
+ for(const t of targets){const match=shapes.find(x=>norm(name(x)).includes(t)&&!chosen.includes(x));if(match)chosen.push(match);}
+ for(const x of shapes){if(chosen.length>=3)break;if(!chosen.includes(x))chosen.push(x);}
+ root.replaceChildren();
+ appendText(root,'p','Experimental listening suggestions based on broad spectral contrast, not validated compatibility scores or measured guitar response.');
+ for(const shape of chosen){
+ const card=appendText(root,'div','');card.className='result';appendText(card,'h3',name(shape));
+ for(const [k,v] of Object.entries(shape)){if(typeof v==='string'&&v&&/bass|midrange|projection|separation|tonal|resonance|description|typical_use/.test(k))appendText(card,'p',k.replaceAll('_',' ')+': '+v);}
+ const matches=guitars.filter(g=>{const rec=g.source_record||g;const cls=rec.articleShapeProfile?.shapeClass||rec.body_shape||g.body_shape;return norm(cls)===norm(name(shape))|| (norm(cls)&&norm(name(shape)).includes(norm(cls)));});
+ for(const g of matches.slice(0,4)){const rec=g.source_record||g;appendText(card,'p',[rec.manufacturer||g.manufacturer,rec.model||g.model].filter(Boolean).join(' ')+' — '+(rec.specs_verified||'Specifications require verification'));}
+ }
+ }catch(e){appendText(root,'p','Live database unavailable. Showing general comparison suggestions instead.');console.warn(e);}
+}
+async function submitGuitar(){
+ const btn=document.getElementById('submitGuitarBtn'), status=document.getElementById('submitGuitarStatus');
+ const val=id=>document.getElementById(id).value.trim();
+ const data={manufacturer:val('guitarMaker'),model:val('guitarModel'),approximate_year:val('guitarYear'),body_shape:val('guitarShape'),top_wood:val('guitarTop'),back_and_sides:val('guitarBackSides'),strings:val('guitarStrings'),playing_method:val('guitarPlaying')};
+ if(!data.manufacturer||!data.model){status.textContent='Please enter a manufacturer and model (or Unknown).';return;}
+ btn.disabled=true;status.textContent='Submitting guitar information…';
+ try{await dbRequest('rpc/submit_guitar_profile',{method:'POST',body:JSON.stringify({profile:data})});status.textContent='Thank you! Your guitar information was submitted for review.';}
+ catch(e){status.textContent='Submission could not be saved. Please try again later.';console.warn(e);}
+ finally{btn.disabled=false;}
 }
 
 </script>
