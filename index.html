@@ -235,6 +235,7 @@ footer {
       <select id="guitarShape">
         <option value="">Choose if known</option>
         <option>Dreadnought</option>
+        <option value="Slope-Shoulder Dreadnought">Slope-Shoulder Dreadnought (J-45 Style)</option>
         <option>000 / OM</option>
         <option>Grand Auditorium</option>
         <option>Jumbo</option>
@@ -276,13 +277,14 @@ footer {
     <button id="guitarNextBtn" class="secondary" onclick="nextGuitarStage()" disabled>NEXT SECTION</button>
     <button id="guitarFinishBtn" class="secondary" onclick="finishGuitarTest()" disabled>FINISH RECORDING</button>
   </div>
+  <div id="guitarMeasured" style="display:none" class="guitar-stage"><h3>Measured guitar profile</h3><p id="guitarMeasuredText"></p><button id="saveGuitarAnalysisBtn" onclick="saveGuitarAnalysis()">SAVE GUITAR ANALYSIS TO DATABASE</button><p id="guitarSaveStatus" role="status"></p><small>Only specifications and measurements are submitted, not audio. Each saved test creates a new pending submission.</small></div>
   <div class="guitar-downloads" id="guitarDownloads">
     <strong>Your files are ready.</strong>
-    <p>Download both files and send them together. The JSON file contains the guitar details and the timing of each section.</p>
+    <p>Download both files and send them together. The JSON file contains guitar details, section timing and acoustic measurements when available.</p>
     <a id="guitarAudioLink" download="voice-and-wood-guitar-test.webm">Download guitar recording</a>
     <a id="guitarDataLink" download="voice-and-wood-guitar-profile.json">Download guitar profile</a>
   </div>
-  <p><small>Experimental research contribution. The recording is not uploaded or saved by this website. Please share the two downloaded files with Voice & Wood yourself.</small></p>
+  <p><small>Experimental research contribution. The audio stays on your device. You may submit the measured profile and guitar specifications separately using the save button.</small></p>
 </section>
 
 <section class="panel">
@@ -587,7 +589,7 @@ window.startGuitarTest = async function() {
   }
 
   try {
-    guitarStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    guitarStream = await navigator.mediaDevices.getUserMedia({ audio: {echoCancellation:false,noiseSuppression:false,autoGainControl:false} });
     const options = {};
     if (MediaRecorder.isTypeSupported('audio/webm;codecs=opus')) {
       options.mimeType = 'audio/webm;codecs=opus';
@@ -603,7 +605,7 @@ window.startGuitarTest = async function() {
     guitarRecorder.ondataavailable = event => {
       if (event.data && event.data.size > 0) guitarChunks.push(event.data);
     };
-    guitarRecorder.onstop = () => {
+    guitarRecorder.onstop = async () => {
       const mimeType = guitarRecorder && guitarRecorder.mimeType
         ? guitarRecorder.mimeType : 'audio/webm';
       const audioBlob = new Blob(guitarChunks, { type: mimeType });
@@ -636,6 +638,15 @@ window.startGuitarTest = async function() {
           note: "Recorded in the contributor's environment. Microphone, room, player, strings, and performance affect the result."
         }
       };
+      try {
+        const analysis = await measureGuitar(audioBlob, profile.recording.segments);
+        profile.analysis = analysis;
+        pendingGuitarAnalysis = {profile: {manufacturer:profile.guitar.manufacturer,model:profile.guitar.model,approximate_year:profile.guitar.approximateYear,body_shape:profile.guitar.bodyShape,top_wood:profile.guitar.topWood,back_and_sides:profile.guitar.backAndSides,strings:profile.guitar.strings,playing_method:profile.guitar.playingMethod}, analysis};
+        document.getElementById("guitarMeasuredText").textContent = `Bass ${analysis.low_energy.toFixed(1)}% · Midrange ${analysis.mid_energy.toFixed(1)}% · Treble ${analysis.high_energy.toFixed(1)}% · Centroid ${Math.round(analysis.spectral_centroid)} Hz · ${analysis.recording_duration.toFixed(1)} seconds. Experimental recording measurements; microphone, room and playing affect results.`;
+        document.getElementById("guitarMeasured").style.display="block";
+        document.getElementById("saveGuitarAnalysisBtn").disabled=false;
+        document.getElementById("guitarSaveStatus").textContent="Ready to save.";
+      } catch(e) { document.getElementById("guitarMeasured").style.display="block"; document.getElementById("guitarMeasuredText").textContent="Unable to analyze this recording. Try another sample."; document.getElementById("saveGuitarAnalysisBtn").disabled=true; console.warn(e); }
       const profileBlob = new Blob([JSON.stringify(profile, null, 2)], {
         type: 'application/json'
       });
@@ -660,6 +671,8 @@ window.startGuitarTest = async function() {
       document.getElementById('guitarFinishBtn').disabled = true;
     };
 
+    pendingGuitarAnalysis=null;
+    document.getElementById('guitarMeasured').style.display='none';
     guitarRecorder.start();
     document.getElementById('guitarStartBtn').disabled = true;
     document.getElementById('guitarDownloads').style.display = 'none';
@@ -851,6 +864,51 @@ async function submitGuitar(){
  finally{btn.disabled=false;}
 }
 
+let pendingGuitarAnalysis=null;
+async function saveGuitarAnalysis(){
+ const btn=document.getElementById('saveGuitarAnalysisBtn'), status=document.getElementById('guitarSaveStatus');
+ if(!pendingGuitarAnalysis)return;
+ btn.disabled=true;
+ document.getElementById('guitarStartBtn').disabled=true;
+ status.textContent='Saving measurements…';
+ try {await dbRequest('rpc/submit_guitar_analysis',{method:'POST',body:JSON.stringify(pendingGuitarAnalysis)});pendingGuitarAnalysis=null;status.textContent='Saved successfully. Your guitar and measurements are pending review.';}
+ catch(e){status.textContent='Could not save. Please try again.';btn.disabled=false;console.warn(e);}
+ finally{document.getElementById('guitarStartBtn').disabled=false;}
+}
+async function measureGuitar(blob,segments){
+ const ctx=new (window.AudioContext||window.webkitAudioContext)();
+ try{
+ const audio=await ctx.decodeAudioData(await blob.arrayBuffer());
+ const sr=audio.sampleRate,N=4096,hop=N/2;
+ const channels=Array.from({length:audio.numberOfChannels},(_,i)=>audio.getChannelData(i));
+ const edges=[0,80,125,250,500,1000,2000,4000,6000];
+ const window=Float64Array.from({length:N},(_,i)=>0.5-0.5*Math.cos(2*Math.PI*i/(N-1)));
+ const accum=()=>({bins:new Float64Array(N/2),frames:0});
+ const all=accum(), sections=segments.map(()=>accum());
+ const re=new Float64Array(N),im=new Float64Array(N);
+ for(let start=0;start+N<=audio.length;start+=hop){
+ let rms=0;
+ for(let i=0;i<N;i++){let v=0;for(const ch of channels)v+=ch[start+i]/channels.length;rms+=v*v;re[i]=v*window[i];im[i]=0;}
+ if(rms/N<1e-8)continue;
+ for(let i=1,j=0;i<N;i++){let bit=N>>1;for(;j&bit;bit>>=1)j^=bit;j^=bit;if(i<j){const t=re[i];re[i]=re[j];re[j]=t;}}
+ for(let len=2;len<=N;len*=2){const angle=-2*Math.PI/len;for(let i=0;i<N;i+=len){for(let j=0;j<len/2;j++){const c=Math.cos(angle*j),d=Math.sin(angle*j),a=i+j,b=a+len/2;const x=re[b]*c-im[b]*d,y=re[b]*d+im[b]*c;re[b]=re[a]-x;im[b]=im[a]-y;re[a]+=x;im[a]+=y;}}}
+ const ms=(start+N/2)/sr*1000;
+ const idx=segments.findIndex(s=>ms>=s.startMilliseconds&&ms<s.endMilliseconds);
+ const targets=idx<0?[all]:[all,sections[idx]];
+ for(const t of targets){t.frames++;for(let k=1;k<N/2&&k*sr/N<6000;k++)t.bins[k]+=re[k]**2+im[k]**2;}
+ if(start%(hop*64)===0)await new Promise(resolve=>setTimeout(resolve,0));
+ }
+ function summarize(t){
+ let total=0,weighted=0,low=0,mid=0,high=0;const distribution=edges.slice(0,-1).map((v,i)=>({from_hz:v,to_hz:edges[i+1],energy_percent:0}));
+ for(let k=1;k<t.bins.length&&k*sr/N<6000;k++){const f=k*sr/N,p=t.bins[k];total+=p;weighted+=p*f;if(f<250)low+=p;else if(f<2000)mid+=p;else high+=p;const b=distribution.find(x=>f>=x.from_hz&&f<x.to_hz);if(b)b.energy_percent+=p;}
+ if(!total||!t.frames)return null;
+ for(const b of distribution)b.energy_percent=b.energy_percent/total*100;
+ return {low_energy:low/total*100,mid_energy:mid/total*100,high_energy:high/total*100,spectral_centroid:weighted/total,frequency_distribution:distribution,frames:t.frames};
+ }
+ const result=summarize(all);if(!result||all.frames<10)throw Error('Insufficient audio');
+ return {...result,chord_analysis:segments.map((s,i)=>({...s,measurements:summarize(sections[i])})),recording_duration:audio.duration,sample_rate:sr};
+ }finally{await ctx.close();}
+}
 </script>
 </body>
 </html>
