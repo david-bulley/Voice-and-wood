@@ -309,7 +309,49 @@ footer {
   Recommendations are experimental and should be confirmed through listening tests.
 </footer>
 
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
+const SUPABASE_URL = "https://pxknvzuyxvouftecbmkk.supabase.co";
+const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_oBXXW6lQd2rP4wVnwyQHwQ_T_DhG-u8";
+const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+
+async function uploadGuitarSubmission(audioBlob, profile, audioFilename) {
+  const extension = audioFilename.split('.').pop() || 'webm';
+  const storagePath = 'submissions/' + crypto.randomUUID() + '.' + extension;
+  const contentType = (audioBlob.type || 'audio/webm').split(';')[0];
+
+  const { error: uploadError } = await supabaseClient
+    .storage
+    .from('guitar-recordings')
+    .upload(storagePath, audioBlob, {
+      contentType,
+      upsert: false
+    });
+
+  if (uploadError) throw uploadError;
+
+  const { error: insertError } = await supabaseClient
+    .from('guitar_submissions')
+    .insert({
+      manufacturer: profile.guitar.manufacturer,
+      model: profile.guitar.model,
+      approximate_year: profile.guitar.approximateYear,
+      body_shape: profile.guitar.bodyShape,
+      top_wood: profile.guitar.topWood,
+      back_and_sides: profile.guitar.backAndSides,
+      strings: profile.guitar.strings,
+      playing_method: profile.guitar.playingMethod,
+      audio_path: storagePath,
+      audio_mime_type: contentType,
+      recording_duration_ms: profile.recording.durationMilliseconds,
+      sample_sequence: profile.recording.sampleSequence,
+      segments: profile.recording.segments,
+      contributor_note: profile.recording.note
+    });
+
+  if (insertError) throw insertError;
+}
+
 let audioContext, analyser, stream, raf;
 let capturedSampleRate = 48000;
 let sampleRate = 48000;
@@ -599,7 +641,7 @@ window.startGuitarTest = async function() {
     guitarRecorder.ondataavailable = event => {
       if (event.data && event.data.size > 0) guitarChunks.push(event.data);
     };
-    guitarRecorder.onstop = () => {
+    guitarRecorder.onstop = async () => {
       const mimeType = guitarRecorder && guitarRecorder.mimeType
         ? guitarRecorder.mimeType : 'audio/webm';
       const audioBlob = new Blob(guitarChunks, { type: mimeType });
@@ -629,9 +671,24 @@ window.startGuitarTest = async function() {
           mimeType: mimeType,
           sampleSequence: guitarStages.map(stage => stage.title),
           segments: guitarSegments,
-          note: "Recorded in the contributor's environment. Microphone, room, player, strings, and performance affect the result."
+          note: "Recorded in the contributor's environment. Microphone, room, player, strings, and performance affect the result.",
+          durationMilliseconds: Math.max(1, Math.round(performance.now() - guitarStartedAt))
         }
       };
+
+      const testStatus = document.getElementById('guitarTestStatus');
+      testStatus.textContent = "Uploading your recording and guitar details securely...";
+
+      let uploadSucceeded = false;
+      try {
+        await uploadGuitarSubmission(audioBlob, profile, audioFilename);
+        uploadSucceeded = true;
+        testStatus.textContent = "Thank you! Your guitar recording and details have been submitted to Voice & Wood.";
+      } catch (uploadError) {
+        console.error("Voice & Wood submission upload failed:", uploadError);
+        testStatus.textContent = "We couldn't upload your submission. You can still download both files below and share them manually.";
+      }
+
       const profileBlob = new Blob([JSON.stringify(profile, null, 2)], {
         type: 'application/json'
       });
@@ -647,8 +704,9 @@ window.startGuitarTest = async function() {
       document.getElementById('guitarStageTitle').textContent = "Thank you.";
       document.getElementById('guitarStagePrompt').textContent =
         "Your recording and guitar information are ready to download.";
-      document.getElementById('guitarTestStatus').textContent =
-        "Recording complete. Download both files below.";
+      if (!uploadSucceeded) {
+        testStatus.textContent = "Recording complete, but automatic upload did not succeed. Download both files below to keep your contribution.";
+      }
       document.getElementById('guitarStartBtn').disabled = false;
       document.getElementById('guitarStartBtn').textContent = "RECORD ANOTHER GUITAR";
       document.getElementById('guitarNextBtn').disabled = true;
