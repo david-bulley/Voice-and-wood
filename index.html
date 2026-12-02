@@ -310,7 +310,8 @@ footer {
 
 <footer>
   VOICE & WOOD · AN INDEPENDENT MUSICAL RESEARCH PROJECT<br>
-  Recommendations are experimental and should be confirmed through listening tests.
+  Recommendations are experimental and should be confirmed through listening tests.<br>
+  As an Amazon Associate I earn from qualifying purchases.
 </footer>
 
 <script>
@@ -498,6 +499,25 @@ function analyzeVoice() {
   document.getElementById('results').scrollIntoView({ behavior: 'smooth' });
 }
 
+function amazonSearchUrl(query) {
+  const url = new URL('https://www.amazon.com/s');
+  url.searchParams.set('k', query + ' acoustic guitar');
+  url.searchParams.set('tag', 'voiceandwood-20');
+  return url.href;
+}
+function appendAmazonLink(parent, query) {
+  if (!query || !query.trim()) return;
+  const p = document.createElement('p');
+  const a = document.createElement('a');
+  a.href = amazonSearchUrl(query);
+  a.target = '_blank';
+  a.rel = 'sponsored noopener noreferrer';
+  a.textContent = 'Search on Amazon (paid link)';
+  a.style.color = 'inherit';
+  a.style.textDecoration = 'underline';
+  p.appendChild(a);
+  parent.appendChild(p);
+}
 function showRecommendations(bands, centroid) {
   const candidates = [
     {
@@ -538,6 +558,7 @@ function showRecommendations(bands, centroid) {
       ${candidates.map(item => `
         <h3>${item.name}</h3>
         <p>${item.description}</p>
+        <p><a href="${amazonSearchUrl(item.name)}" target="_blank" rel="sponsored noopener noreferrer" style="color:inherit;text-decoration:underline">Search on Amazon (paid link)</a></p>
       `).join('')}
     </div>
     <div class="result">
@@ -847,9 +868,10 @@ async function liveRecommendations(bands,centroid){
  };
  const wanted=shapeKeys(name(shape));
  const matches=guitars.filter(g=>{const rec=g.source_record||g;const keys=[...shapeKeys(rec.articleShapeProfile?.shapeClass),...shapeKeys(rec.body_shape),...shapeKeys(g.body_shape)];return keys.some(k=>wanted.has(k));});
+ appendAmazonLink(card,name(shape));
  appendText(card,'h4','Catalog instruments to audition');
  if(!matches.length)appendText(card,'p','No matching model currently identified in the catalog.');
- for(const g of matches.slice(0,4)){const rec=g.source_record||g;appendText(card,'h4',[rec.manufacturer||g.manufacturer,rec.model||g.model].filter(Boolean).join(' ')); const specs=[rec.top_wood&&'Top: '+rec.top_wood,rec.back_wood&&'Back: '+rec.back_wood,rec.sides_wood&&'Sides: '+rec.sides_wood].filter(Boolean);if(specs.length)appendText(card,'p',specs.join(' · '));if(rec.preliminary_tonal_hypothesis)appendText(card,'p','Preliminary tonal hypothesis: '+rec.preliminary_tonal_hypothesis);appendText(card,'small','Specification evidence: '+(rec.specs_verified||'Not established')+' — not a measured compatibility result.');}
+ for(const g of matches.slice(0,4)){const rec=g.source_record||g;appendText(card,'h4',[rec.manufacturer||g.manufacturer,rec.model||g.model].filter(Boolean).join(' ')); const specs=[rec.top_wood&&'Top: '+rec.top_wood,rec.back_wood&&'Back: '+rec.back_wood,rec.sides_wood&&'Sides: '+rec.sides_wood].filter(Boolean);if(specs.length)appendText(card,'p',specs.join(' · '));if(rec.preliminary_tonal_hypothesis)appendText(card,'p','Preliminary tonal hypothesis: '+rec.preliminary_tonal_hypothesis);appendText(card,'small','Specification evidence: '+(rec.specs_verified||'Not established')+' — not a measured compatibility result.');const maker=rec.manufacturer||g.manufacturer;const model=rec.model||g.model;if(maker&&model)appendAmazonLink(card,[maker,model].join(' '));}
  }
  }catch(e){appendText(root,'p','Live database unavailable. Showing general comparison suggestions instead.');console.warn(e);}
 }
