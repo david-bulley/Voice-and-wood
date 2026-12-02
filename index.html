@@ -280,7 +280,7 @@ footer {
   <div id="guitarMeasured" style="display:none" class="guitar-stage"><h3>Measured guitar profile</h3><p id="guitarMeasuredText"></p><button id="saveGuitarAnalysisBtn" onclick="saveGuitarAnalysis()">SAVE GUITAR ANALYSIS TO DATABASE</button><p id="guitarSaveStatus" role="status"></p><small>Only specifications and measurements are submitted, not audio. Each saved test creates a new pending submission.</small></div>
   <div class="guitar-downloads" id="guitarDownloads">
     <strong>Your files are ready.</strong>
-    <p>Download both files and send them together. The JSON file contains guitar details, section timing and acoustic measurements when available.</p>
+    <p>Optional backup files for your own records. If analysis fails, keep these files for troubleshooting. You do not need to download anything to submit successful measurements.</p>
     <a id="guitarAudioLink" download="voice-and-wood-guitar-test.webm">Download guitar recording</a>
     <a id="guitarDataLink" download="voice-and-wood-guitar-profile.json">Download guitar profile</a>
   </div>
@@ -667,7 +667,7 @@ window.startGuitarTest = async function() {
         document.getElementById("guitarMeasured").style.display="block";
         document.getElementById("saveGuitarAnalysisBtn").disabled=false;
         document.getElementById("guitarSaveStatus").textContent="Ready to save.";
-      } catch(e) { document.getElementById("guitarMeasured").style.display="block"; document.getElementById("guitarMeasuredText").textContent="Unable to analyze this recording. Try another sample."; document.getElementById("saveGuitarAnalysisBtn").disabled=true; console.warn(e); }
+      } catch(e) { document.getElementById("guitarMeasured").style.display="block"; document.getElementById("guitarMeasuredText").textContent="Unable to analyze this recording. Try another sample."; document.getElementById("saveGuitarAnalysisBtn").disabled=true; document.getElementById("guitarSaveStatus").textContent="No measurements were saved. Try Chrome or Edge if this persists."; console.warn(e); }
       const profileBlob = new Blob([JSON.stringify(profile, null, 2)], {
         type: 'application/json'
       });
@@ -678,13 +678,13 @@ window.startGuitarTest = async function() {
       audioLink.download = audioFilename;
       dataLink.href = profileUrl;
       dataLink.download = 'voice-and-wood-' + safeName + '-guitar-profile.json';
-      document.getElementById('guitarDownloads').style.display = 'block';
+      document.getElementById('guitarDownloads').style.display = pendingGuitarAnalysis ? 'none' : 'block';
       document.getElementById('guitarStageCount').textContent = "RECORDING COMPLETE";
       document.getElementById('guitarStageTitle').textContent = "Thank you.";
       document.getElementById('guitarStagePrompt').textContent =
-        "Your recording and guitar information are ready to download.";
+        pendingGuitarAnalysis ? "Your acoustic measurements are ready below. Save them to contribute to our research." : "Automatic analysis failed. You can keep the optional backup files and retry.";
       document.getElementById('guitarTestStatus').textContent =
-        "Recording complete. Download both files below.";
+        pendingGuitarAnalysis ? "Analysis complete. Review and save your measured guitar profile below." : "Recording complete, but analysis failed. Try another recording or browser.";
       document.getElementById('guitarStartBtn').disabled = false;
       document.getElementById('guitarStartBtn').textContent = "RECORD ANOTHER GUITAR";
       document.getElementById('guitarNextBtn').disabled = true;
@@ -732,7 +732,7 @@ window.finishGuitarTest = function() {
   });
   document.getElementById('guitarNextBtn').disabled = true;
   document.getElementById('guitarFinishBtn').disabled = true;
-  document.getElementById('guitarTestStatus').textContent = "Preparing your files...";
+  document.getElementById('guitarTestStatus').textContent = "Analyzing your guitar recording...";
   guitarRecorder.stop();
 };
 
@@ -893,7 +893,7 @@ async function saveGuitarAnalysis(){
  btn.disabled=true;
  document.getElementById('guitarStartBtn').disabled=true;
  status.textContent='Saving measurements…';
- try {await dbRequest('rpc/submit_guitar_analysis',{method:'POST',body:JSON.stringify(pendingGuitarAnalysis)});pendingGuitarAnalysis=null;status.textContent='Saved successfully. Your guitar and measurements are pending review.';}
+ try {await dbRequest('rpc/submit_guitar_analysis',{method:'POST',body:JSON.stringify(pendingGuitarAnalysis)});pendingGuitarAnalysis=null;status.textContent='Saved successfully. Your guitar and measurements are pending review.';document.getElementById('guitarTestStatus').textContent='Analysis saved successfully. Thank you for contributing!';document.getElementById('guitarStagePrompt').textContent='Your measurements have been submitted for review.';}
  catch(e){status.textContent='Could not save. Please try again.';btn.disabled=false;console.warn(e);}
  finally{document.getElementById('guitarStartBtn').disabled=false;}
 }
