@@ -155,13 +155,18 @@ footer {
 .hero-brand {display:block;width:min(300px,85%);height:auto;margin:0 auto 25px;border-radius:3px;}
 .hero {margin-top:32px;}
 @media(max-width:600px) {.hero-brand {width:min(240px,85%);margin-bottom:20px;} .hero {margin-top:24px;}}
+
+nav.site-nav {display:flex;gap:18px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+.site-nav a {color:var(--cream);text-decoration:none;padding:6px 0}
+.site-nav a:hover,.site-nav a:focus-visible,.site-nav a[aria-current="page"] {color:var(--gold);text-decoration:underline;text-underline-offset:5px}
+@media(max-width:600px){header{flex-wrap:wrap;gap:10px}.site-nav{gap:14px}}
 </style>
 </head>
 <body>
 
 <header>
   <div class="logo">VOICE <span>&</span> WOOD</div>
-  <nav>AN EXPERIMENT IN MUSICAL COMPATIBILITY</nav>
+  <nav class="site-nav" aria-label="Main navigation"><a href="./index.html" aria-current="page">Home</a><a href="./about.html">About</a></nav>
 </header>
 
 <section class="hero">
