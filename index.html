@@ -222,7 +222,8 @@ footer {
     <h3>How does your voice compare?</h3>
     <p>Share your preliminary vocal profile and challenge your friends to test their voices. No audio is shared.</p>
     <div class="guitar-actions">
-      <button type="button" onclick="shareVoiceProfile()">SHARE MY VOICE PROFILE</button>
+      <button type="button" onclick="shareVoiceCard()">SHARE MY VOICE PROFILE</button>
+      <button type="button" class="secondary" onclick="downloadVoiceCard()">DOWNLOAD RESULTS IMAGE</button>
       <button type="button" class="secondary" onclick="copyVoiceProfile()">COPY RESULTS &amp; LINK</button>
     </div>
     <p id="voiceShareStatus" role="status" aria-live="polite"></p>
@@ -548,6 +549,65 @@ async function copyVoiceProfile() {
     status.textContent = 'Select and copy your results below.';
   }
 }
+function makeVoiceCard() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1080; canvas.height = 1080;
+  const ctx = canvas.getContext('2d');
+  const get = id => document.getElementById(id).textContent.trim();
+  ctx.fillStyle = '#171914'; ctx.fillRect(0,0,1080,1080);
+  ctx.strokeStyle = '#d9ad70'; ctx.lineWidth = 3; ctx.strokeRect(32,32,1016,1016);
+  ctx.textAlign = 'center';
+  function line(text,y,size,color,font='Georgia') {
+    ctx.fillStyle=color; ctx.font=size+'px '+font; ctx.fillText(text,540,y,960);
+  }
+  line('VOICE & WOOD',105,46,'#d9ad70');
+  line('My vocal sound profile',195,62,'#f3eadb');
+  line('Preliminary acoustic analysis',250,30,'#b5ad9d','Arial');
+  ['low','mid','high'].forEach((id,i)=>{
+    const x=75+i*315;
+    ctx.fillStyle='#303229';ctx.fillRect(x,300,300,210);
+    ctx.fillStyle='#b5ad9d';ctx.font='30px Arial';ctx.fillText(id.toUpperCase(),x+150,355);
+    ctx.fillStyle='#d9ad70';ctx.font='bold 72px Arial';ctx.fillText(get(id),x+150,447);
+  });
+  function wrap(text,y,size,color) {
+    ctx.font=size+'px Arial';ctx.fillStyle=color;
+    let row='';
+    for(const word of text.split(/\s+/)){
+      const next=row?row+' '+word:word;
+      if(ctx.measureText(next).width>900&&row){ctx.fillText(row,540,y);y+=size*1.3;row=word;}else row=next;
+    }
+    if(row){ctx.fillText(row,540,y);y+=size*1.3;}
+    return y;
+  }
+  let y=wrap(get('profileText'),565,30,'#f3eadb');
+  const centroid=get('centroidText').match(/\d+\s*Hz/);
+  if(centroid)y=wrap('Spectral centroid: '+centroid[0],y+18,30,'#d9ad70');
+  const pitch=get('pitchText').split('. ')[0];
+  wrap(pitch,y+18,27,'#b5ad9d');
+  line('What guitar fits YOUR voice?',920,43,'#f3eadb');
+  line(voiceShareUrl(),980,30,'#d9ad70','Arial');
+  return canvas;
+}
+function downloadVoiceCard() {
+  const a=document.createElement('a');
+  a.download='my-voice-and-wood-profile.png';
+  a.href=makeVoiceCard().toDataURL('image/png');
+  a.click();
+  document.getElementById('voiceShareStatus').textContent='Your results image is ready. Attach it to your social post and paste the website link using Copy Results & Link.';
+}
+async function shareVoiceCard() {
+  const canvas=makeVoiceCard();
+  // Prepare the file synchronously to retain the click's user activation.
+  const bytes=atob(canvas.toDataURL('image/png').split(',')[1]);
+  const data=Uint8Array.from(bytes,ch=>ch.charCodeAt(0));
+  const file=new File([data],'my-voice-and-wood-profile.png',{type:'image/png'});
+  const payload={files:[file],text:'Test your voice at Voice & Wood! '+voiceShareUrl()};
+  if(navigator.share&&navigator.canShare&&navigator.canShare({files:[file]})){
+    try{await navigator.share(payload);return;}catch(err){if(err.name==='AbortError')return;}
+  }
+  downloadVoiceCard();
+}
+
 async function shareVoiceProfile() {
   if (navigator.share) {
     try {
