@@ -217,6 +217,17 @@ footer {
   <h2>Three shapes worth exploring</h2>
   <p>These are preliminary listening suggestions based on a simplified vocal-spectrum profile, not validated compatibility scores.</p>
   <div id="recommendations"></div>
+  <div class="result">
+    <div class="eyebrow">Share your discovery</div>
+    <h3>How does your voice compare?</h3>
+    <p>Share your preliminary vocal profile and challenge your friends to test their voices. No audio is shared.</p>
+    <div class="guitar-actions">
+      <button type="button" onclick="shareVoiceProfile()">SHARE MY VOICE PROFILE</button>
+      <button type="button" class="secondary" onclick="copyVoiceProfile()">COPY RESULTS &amp; LINK</button>
+    </div>
+    <p id="voiceShareStatus" role="status" aria-live="polite"></p>
+    <textarea id="voiceShareFallback" hidden readonly aria-label="Voice profile to copy" style="width:100%;min-height:180px"></textarea>
+  </div>
   <button class="secondary" onclick="resetAnalysis()">TRY ANOTHER SAMPLE</button>
 </section>
 
@@ -497,11 +508,56 @@ function analyzeVoice() {
     "Average spectral centroid: " + Math.round(centroid) +
     " Hz. This describes spectral brightness, not your vocal pitch or singing range.";
 
+  document.getElementById("voiceShareStatus").textContent = "";
+  document.getElementById("voiceShareFallback").hidden = true;
+  document.getElementById("voiceShareFallback").value = "";
   showRecommendations(percentages, centroid);
   liveRecommendations(percentages, centroid);
 
   document.getElementById('results').style.display = 'block';
   document.getElementById('results').scrollIntoView({ behavior: 'smooth' });
+}
+
+
+function voiceShareText() {
+  const get = id => document.getElementById(id).textContent.trim();
+  return [
+    'I tested my voice with Voice & Wood!',
+    get('profileText'),
+    'Low: ' + get('low') + ' | Mid: ' + get('mid') + ' | High: ' + get('high'),
+    get('centroidText'),
+    get('pitchText'),
+    'What guitar might complement your voice? Test yours at Voice & Wood!'
+  ].join('\n');
+}
+function voiceShareUrl() {
+  return new URL('./', window.location.href).href;
+}
+async function copyVoiceProfile() {
+  const status = document.getElementById('voiceShareStatus');
+  const message = voiceShareText() + '\n' + voiceShareUrl();
+  try {
+    await navigator.clipboard.writeText(message);
+    status.textContent = 'Copied! Paste your results into a post, message or email.';
+  } catch (err) {
+    const field = document.getElementById('voiceShareFallback');
+    field.hidden = false;
+    field.value = message;
+    field.focus();
+    field.select();
+    status.textContent = 'Select and copy your results below.';
+  }
+}
+async function shareVoiceProfile() {
+  if (navigator.share) {
+    try {
+      await navigator.share({title:'My Voice & Wood profile', text:voiceShareText(), url:voiceShareUrl()});
+      return;
+    } catch (err) {
+      if (err.name === 'AbortError') return;
+    }
+  }
+  await copyVoiceProfile();
 }
 
 function amazonSearchUrl(query) {
