@@ -712,6 +712,62 @@ let guitarStageIndex = 0;
 let guitarStageStartedAt = 0;
 let guitarSegments = [];
 let guitarStartedAt = 0;
+let guitarPcm = null;
+
+// Raw microphone capture that runs alongside MediaRecorder. Browsers record in different
+// containers (Chrome/Firefox: WebM/Opus, Safari: MP4/AAC), and some cannot decode their own
+// recordings with decodeAudioData. If decoding fails, analysis uses this PCM copy instead,
+// so the measurement never depends on the container format. Audio stays in the browser.
+const GUITAR_PCM_MAX_SECONDS = 900;
+async function startGuitarPcmCapture(stream) {
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    const ctx = new AC();
+    await ctx.resume();
+    const source = ctx.createMediaStreamSource(stream);
+    const node = ctx.createScriptProcessor(4096, 1, 1);
+    const mute = ctx.createGain();
+    mute.gain.value = 0;
+    const capture = { ctx, source, node, mute, chunks: [], length: 0, sampleRate: ctx.sampleRate };
+    const maxLength = GUITAR_PCM_MAX_SECONDS * ctx.sampleRate;
+    node.onaudioprocess = event => {
+      if (capture.length >= maxLength) return;
+      const input = event.inputBuffer.getChannelData(0);
+      capture.chunks.push(new Float32Array(input));
+      capture.length += input.length;
+    };
+    source.connect(node);
+    node.connect(mute);
+    mute.connect(ctx.destination);
+    return capture;
+  } catch (err) {
+    console.warn('Raw audio capture unavailable; analysis will rely on decoding the recording.', err);
+    return null;
+  }
+}
+async function stopGuitarPcmCapture(capture) {
+  if (!capture) return null;
+  try { capture.source.disconnect(); capture.node.disconnect(); capture.mute.disconnect(); } catch (e) {}
+  capture.node.onaudioprocess = null;
+  try { await capture.ctx.close(); } catch (e) {}
+  if (!capture.length) return null;
+  const samples = new Float32Array(capture.length);
+  let offset = 0;
+  for (const chunk of capture.chunks) { samples.set(chunk, offset); offset += chunk.length; }
+  return { sampleRate: capture.sampleRate, samples };
+}
+function pickGuitarRecordingType() {
+  const candidates = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4;codecs=mp4a.40.2', 'audio/mp4', 'audio/aac', 'audio/ogg;codecs=opus'];
+  if (!MediaRecorder.isTypeSupported) return '';
+  return candidates.find(type => MediaRecorder.isTypeSupported(type)) || '';
+}
+function recordingExtension(mimeType) {
+  if (mimeType.includes('mp4')) return 'm4a';
+  if (mimeType.includes('aac')) return 'aac';
+  if (mimeType.includes('ogg')) return 'ogg';
+  return 'webm';
+}
 
 function showGuitarStage() {
   const stage = guitarStages[guitarStageIndex];
@@ -737,28 +793,24 @@ window.startGuitarTest = async function() {
 
   try {
     guitarStream = await navigator.mediaDevices.getUserMedia({ audio: {echoCancellation:false,noiseSuppression:false,autoGainControl:false} });
-    const options = {};
-    if (MediaRecorder.isTypeSupported('audio/webm;codecs=opus')) {
-      options.mimeType = 'audio/webm;codecs=opus';
-    } else if (MediaRecorder.isTypeSupported('audio/webm')) {
-      options.mimeType = 'audio/webm';
-    }
-    guitarRecorder = new MediaRecorder(guitarStream, options);
+    const preferredType = pickGuitarRecordingType();
+    guitarRecorder = new MediaRecorder(guitarStream, preferredType ? { mimeType: preferredType } : {});
     guitarChunks = [];
     guitarSegments = [];
     guitarStageIndex = 0;
-    guitarStartedAt = performance.now();
 
     guitarRecorder.ondataavailable = event => {
       if (event.data && event.data.size > 0) guitarChunks.push(event.data);
     };
     guitarRecorder.onstop = async () => {
+      const pcm = await stopGuitarPcmCapture(guitarPcm);
+      guitarPcm = null;
       const mimeType = guitarRecorder && guitarRecorder.mimeType
-        ? guitarRecorder.mimeType : 'audio/webm';
+        ? guitarRecorder.mimeType : (preferredType || 'audio/webm');
       const audioBlob = new Blob(guitarChunks, { type: mimeType });
       guitarStream.getTracks().forEach(track => track.stop());
       guitarStream = null;
-      const extension = mimeType.includes('mp4') ? 'm4a' : 'webm';
+      const extension = recordingExtension(mimeType);
       const audioUrl = URL.createObjectURL(audioBlob);
       const safeName = (document.getElementById('guitarMaker').value || 'unknown')
         .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'unknown';
@@ -786,7 +838,7 @@ window.startGuitarTest = async function() {
         }
       };
       try {
-        const analysis = await measureGuitar(audioBlob, profile.recording.segments);
+        const analysis = await measureGuitar(audioBlob, profile.recording.segments, pcm);
         profile.analysis = analysis;
         pendingGuitarAnalysis = {profile: {manufacturer:profile.guitar.manufacturer,model:profile.guitar.model,approximate_year:profile.guitar.approximateYear,body_shape:profile.guitar.bodyShape,top_wood:profile.guitar.topWood,back_and_sides:profile.guitar.backAndSides,strings:profile.guitar.strings,playing_method:profile.guitar.playingMethod}, analysis};
         document.getElementById("guitarMeasuredText").textContent = `Bass ${analysis.low_energy.toFixed(1)}% · Midrange ${analysis.mid_energy.toFixed(1)}% · Treble ${analysis.high_energy.toFixed(1)}% · Centroid ${Math.round(analysis.spectral_centroid)} Hz · ${analysis.recording_duration.toFixed(1)} seconds. Experimental recording measurements; microphone, room and playing affect results.`;
@@ -820,12 +872,15 @@ window.startGuitarTest = async function() {
 
     pendingGuitarAnalysis=null;
     document.getElementById('guitarMeasured').style.display='none';
+    guitarPcm = await startGuitarPcmCapture(guitarStream);
+    guitarStartedAt = performance.now();
     guitarRecorder.start();
     document.getElementById('guitarStartBtn').disabled = true;
     document.getElementById('guitarDownloads').style.display = 'none';
     guitarStageStartedAt = performance.now();
     showGuitarStage();
   } catch (error) {
+    stopGuitarPcmCapture(guitarPcm); guitarPcm = null;
     if (guitarStream) guitarStream.getTracks().forEach(track => track.stop());
     guitarStream = null;
     console.warn('Guitar recording start failed:', error);
@@ -1053,14 +1108,29 @@ async function saveGuitarAnalysis(){
  catch(e){status.textContent='Could not save. '+saveErrorMessage(e);btn.disabled=false;console.warn(e);}
  finally{document.getElementById('guitarStartBtn').disabled=false;}
 }
-async function measureGuitar(blob,segments){
- if(!blob||!blob.size)throw new AnalysisError('empty','Recording blob was empty');
+function pcmAsAudioBuffer(pcm){
+ return {sampleRate:pcm.sampleRate,numberOfChannels:1,length:pcm.samples.length,duration:pcm.samples.length/pcm.sampleRate,getChannelData:()=>pcm.samples};
+}
+async function decodeGuitarRecording(ctx,blob,pcm){
+ let failure;
+ if(!blob||!blob.size)failure=new AnalysisError('empty','Recording blob was empty');
+ else{
+ try{
+ const audio=await ctx.decodeAudioData(await blob.arrayBuffer());
+ if(audio.length){console.info('Guitar analysis source: decoded '+(blob.type||'recording'));return audio;}
+ failure=new AnalysisError('empty','Decoded audio has no samples');
+ }catch(err){failure=new AnalysisError('decode','decodeAudioData failed for '+(blob.type||'unknown type')+': '+(err&&err.name||'unknown'));}
+ }
+ if(pcm&&pcm.samples&&pcm.samples.length){
+ console.info('Guitar analysis source: raw microphone capture (fallback). '+failure.message);
+ return pcmAsAudioBuffer(pcm);
+ }
+ throw failure;
+}
+async function measureGuitar(blob,segments,pcm){
  const ctx=new (window.AudioContext||window.webkitAudioContext)();
  try{
- let audio;
- try{audio=await ctx.decodeAudioData(await blob.arrayBuffer());}
- catch(err){throw new AnalysisError('decode','decodeAudioData failed: '+(err&&err.name||'unknown'));}
- if(!audio.length)throw new AnalysisError('empty','Decoded audio has no samples');
+ const audio=await decodeGuitarRecording(ctx,blob,pcm);
  const sr=audio.sampleRate,N=4096,hop=N/2;
  const channels=Array.from({length:audio.numberOfChannels},(_,i)=>audio.getChannelData(i));
  const edges=[0,80,125,250,500,1000,2000,4000,6000];
